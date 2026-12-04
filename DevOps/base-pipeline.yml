@@ -1,0 +1,144 @@
+
+name: $(majorMinorVersion).$(Rev:r)
+
+trigger:
+  branches:
+    include:
+      - none
+      # - main
+
+pr:
+  branches:
+    include:
+      - main
+
+parameters:
+  - name: agentPool
+    displayName: Agent pool
+    type: string
+    default: Default
+    values:
+      - Default           # self-hosted agent
+      - Azure Pipelines   # Microsoft-hosted agent (ubuntu-latest)
+
+variables:
+  majorMinorVersion: '0.1'   # bump this for a major/minor release; patch resets to 1
+  buildConfiguration: Release
+  solutionPath: Base.slnx
+  projectPath: Base/Base.csproj
+  testProjectPath: Base.Tests/Base.Tests.csproj
+  coverageSettingsPath: Base.Tests/coverlet.runsettings
+  nugetFeedName: zuhid_artifacts
+
+stages:
+  - stage: CI
+    displayName: Build and Test
+    jobs:
+      - job: BuildAndTest
+        displayName: Build, Test & Package
+        steps:
+          - task: UseDotNet@2
+            displayName: Install .NET 10 SDK
+            inputs:
+              packageType: sdk
+              version: 10.x
+
+          - task: DotNetCoreCLI@2
+            displayName: Restore
+            inputs:
+              command: restore
+              projects: $(solutionPath)
+
+          - task: DotNetCoreCLI@2
+            displayName: Verify Formatting
+            inputs:
+              command: custom
+              custom: format
+              arguments: $(solutionPath) --verify-no-changes --no-restore
+
+          - task: DotNetCoreCLI@2
+            displayName: Build
+            inputs:
+              command: build
+              projects: $(solutionPath)
+              arguments: --configuration $(buildConfiguration) --no-restore
+
+          - task: DotNetCoreCLI@2
+            displayName: Test
+            inputs:
+              command: test
+              projects: $(testProjectPath)
+              arguments: >-
+                --configuration $(buildConfiguration)
+                --no-build
+                --settings $(coverageSettingsPath)
+                --collect:"XPlat Code Coverage"
+                --results-directory $(Agent.TempDirectory)/TestResults
+                --logger trx
+              publishTestResults: false
+
+          - task: PublishTestResults@2
+            displayName: Publish Test Results
+            condition: always()
+            inputs:
+              testResultsFormat: VSTest
+              testResultsFiles: $(Agent.TempDirectory)/TestResults/**/*.trx
+              mergeTestResults: true
+              testRunTitle: Zuhid.Base
+
+          - task: PublishCodeCoverageResults@2
+            displayName: Publish Code Coverage
+            condition: always()
+            inputs:
+              summaryFileLocation: $(Agent.TempDirectory)/TestResults/**/coverage.cobertura.xml
+
+          - task: DotNetCoreCLI@2
+            displayName: Pack
+            # Only pack on main — PRs validate build/test only
+            condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+            inputs:
+              command: pack
+              packagesToPack: $(projectPath)
+              configuration: $(buildConfiguration)
+              nobuild: true
+              includesymbols: true
+              versioningScheme: byBuildNumber
+              outputDir: $(Build.ArtifactStagingDirectory)/packages
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish NuGet Artifact
+            condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+            inputs:
+              targetPath: $(Build.ArtifactStagingDirectory)/packages
+              artifact: nuget-packages
+
+  - stage: Deploy
+    displayName: Deploy to Azure Artifacts
+    dependsOn: CI
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: PublishNuGet
+        displayName: Push NuGet Package
+        # Creates an Environment in Azure DevOps — add approval gates there if needed
+        environment: nuget-feed
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: DotNetCoreCLI@2
+                  displayName: Push Package
+                  inputs:
+                    command: push
+                    packagesToPush: $(Pipeline.Workspace)/nuget-packages/*.nupkg
+                    nuGetFeedType: internal
+                    publishVstsFeed: $(System.TeamProject)/$(nugetFeedName)
+                    allowPackageConflicts: false
+
+                - task: DotNetCoreCLI@2
+                  displayName: Push Symbols
+                  inputs:
+                    command: push
+                    packagesToPush: $(Pipeline.Workspace)/nuget-packages/*.snupkg
+                    nuGetFeedType: internal
+                    publishVstsFeed: $(System.TeamProject)/$(nugetFeedName)
+                    allowPackageConflicts: false
