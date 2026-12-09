@@ -124,7 +124,7 @@ public static class WebApplicationExtension
     builder.Services.AddSwaggerGen(c =>
     {
       c.EnableAnnotations(); // honor [SwaggerSchema] and friends on models
-      c.SwaggerDoc("v1", new OpenApiInfo { Title = setting.Name, Version = setting.Version });
+      c.SwaggerDoc(setting.ApiVersion, new OpenApiInfo { Title = setting.Name, Version = setting.ApiVersion });
       c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
       {
         In = ParameterLocation.Header,
@@ -149,7 +149,7 @@ public static class WebApplicationExtension
     app.UseSwagger();
     app.UseSwaggerUI(c =>
     {
-      c.SwaggerEndpoint($"/swagger/{setting.Version}/swagger.json", $"{setting.Name} {setting.Version}");
+      c.SwaggerEndpoint($"/swagger/{setting.ApiVersion}/swagger.json", $"{setting.Name} {setting.ApiVersion}");
       c.RoutePrefix = "swagger"; // Set Swagger UI at /swagger
     });
     app.MapGet("/", async context => await context.Response.WriteAsync("""

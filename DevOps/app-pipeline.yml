@@ -4,8 +4,8 @@ name: $(majorMinorVersion).$(Rev:r)
 trigger:
   branches:
     include:
-      - none
-      # - main
+      # - none
+      - main
 
 pr:
   branches:

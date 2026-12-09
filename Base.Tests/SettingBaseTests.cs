@@ -10,24 +10,35 @@ public class SettingBaseTests
       new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
   [Fact]
-  public void Constructor_Should_BindNameAndVersion()
+  public void Constructor_Should_BindNameAndApiVersion()
   {
-    var config = BuildConfig(new() { ["Name"] = "MyService", ["Version"] = "v2" });
+    var config = BuildConfig(new() { ["Name"] = "MyService", ["ApiVersion"] = "v2" });
 
     var setting = new ConcreteSetting(config);
 
     Assert.Equal("MyService", setting.Name);
-    Assert.Equal("v2", setting.Version);
+    Assert.Equal("v2", setting.ApiVersion);
   }
 
   [Fact]
-  public void Version_Should_DefaultToV1_WhenNotConfigured()
+  public void ApiVersion_Should_DefaultToV1_WhenNotConfigured()
   {
     var config = BuildConfig(new() { ["Name"] = "TestService" });
 
     var setting = new ConcreteSetting(config);
 
-    Assert.Equal("v1", setting.Version);
+    Assert.Equal("v1", setting.ApiVersion);
+  }
+
+  [Fact]
+  public void ApiVersion_Should_IgnoreVersionKey()
+  {
+    // App Service's .NET image sets VERSION (e.g. "10.0"); it must not change the Swagger document name
+    var config = BuildConfig(new() { ["Name"] = "TestService", ["VERSION"] = "10.0" });
+
+    var setting = new ConcreteSetting(config);
+
+    Assert.Equal("v1", setting.ApiVersion);
   }
 
   [Fact]

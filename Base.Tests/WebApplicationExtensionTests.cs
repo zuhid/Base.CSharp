@@ -185,7 +185,7 @@ public class WebApplicationExtensionTests
     var swaggerProvider = sp.GetRequiredService<ISwaggerProvider>();
 
     // GetSwagger triggers the AddSwaggerGen lambda (lines 94-107)
-    var doc = swaggerProvider.GetSwagger("v1");
+    var doc = swaggerProvider.GetSwagger(setting.ApiVersion);
 
     Assert.NotNull(doc);
   }

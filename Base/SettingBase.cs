@@ -5,7 +5,7 @@ namespace Zuhid.Base;
 public abstract class SettingBase
 {
   public string Name { get; init; } = default!;
-  public string Version { get; init; } = "v1";
+  public string ApiVersion { get; init; } = "v1";
   public int MaxTake { get; set; } = 100;
   public JwtOptions Jwt { get; set; } = default!;
 
